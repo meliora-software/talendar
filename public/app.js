@@ -93,6 +93,7 @@ const show = (id) => ['loading', 'ask', 'done', 'upcoming', 'blocked'].forEach((
 
 const BLOCKED = {
   no_group: ['Aproape gata!', 'Mai am nevoie de un pas: un administrator trebuie să mă adauge în grupul bisericii și să scrie acolo /setgroup. Revino puțin mai târziu! 🙂'],
+  group_not_linked: ['Grupul nu folosește încă aplicația', 'Un administrator al acestui grup trebuie să scrie /setgroup în grup. Până atunci îți poți vedea data din conversația privată cu botul. 🙂'],
   not_member: ['Ne pare rău!', 'Aplicația e făcută pentru membrii grupului bisericii. Dacă faci parte din comunitate, roagă pe cineva să te adauge în grup și apoi revino. 🙏'],
 };
 

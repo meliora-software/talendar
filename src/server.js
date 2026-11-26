@@ -97,9 +97,17 @@ const routes = {
     const today = zonedNow(TIMEZONE);
     const me = String(auth.data.user.id);
     const withDates = (await listUsers()).filter((u) => u.birthDate);
-    // Opened from a group's button: show that group first.
+    // Opened from a group's button (Telegram signs start_param, so it can't be faked):
+    // show ONLY that group. Opened privately: show each of the user's groups separately.
     const fromGroup = /^g(-?\d+)$/.exec(auth.data.start_param ?? '')?.[1];
-    const groups = [...auth.groups].sort((a, b) => (b.id === fromGroup) - (a.id === fromGroup));
+    let groups = auth.groups;
+    if (fromGroup) {
+      groups = auth.groups.filter((g) => g.id === fromGroup);
+      if (!groups.length) {
+        const linked = (await listGroups()).some((g) => g.id === fromGroup);
+        return json(res, 403, { error: linked ? 'not_member' : 'group_not_linked' });
+      }
+    }
 
     const result = [];
     for (const g of groups) {
