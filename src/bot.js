@@ -1,5 +1,5 @@
 import { Bot, InlineKeyboard } from 'grammy';
-import { getSetting, setSetting, getUser } from './store.js';
+import { getUser, getGroup, setGroup, deleteGroup, moveGroup } from './store.js';
 import { dayMonthRo } from './birthdays.js';
 
 const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
@@ -21,11 +21,13 @@ async function deleteQuietly(ctx) {
   try { await ctx.deleteMessage(); } catch { /* bot is not an admin with delete rights: ignore */ }
 }
 
-export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpDeleteAfterMs = 60_000 }) {
-  const bot = new Bot(token);
+export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpDeleteAfterMs = 60_000, apiRoot }) {
+  // apiRoot lets tests point the bot at a fake Telegram; normally it's unset.
+  const bot = new Bot(token, apiRoot ? { client: { apiRoot } } : undefined);
   // Opens the bot's Main Mini App right on top of the current chat (the group), without
   // switching to the bot's private chat. Needs "Main Mini App" enabled in @BotFather.
-  const appLink = (ctx) => `https://t.me/${ctx.me.username}?startapp`;
+  // The group id travels in startapp (signed by Telegram) so the app shows that group first.
+  const appLink = (ctx) => `https://t.me/${ctx.me.username}?startapp=g${ctx.chat.id}`;
 
   bot.command('start', async (ctx) => {
     if (isGroup(ctx)) {
@@ -40,13 +42,14 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpD
     });
   });
 
-  // Run once inside the church group by one of its admins.
+  // Each group links itself, by one of its admins. Several groups can be linked; each is separate.
   bot.command('setgroup', async (ctx) => {
     if (!isGroup(ctx)) {
-      return ctx.reply('Comanda asta merge în grupul bisericii. 🙂 Adaugă-mă în grup și scrie /setgroup acolo.');
+      return ctx.reply('Comanda asta merge într-un grup. 🙂 Adaugă-mă în grup și scrie /setgroup acolo.');
     }
     if (!(await isGroupAdmin(ctx))) return deleteQuietly(ctx);
-    await setSetting('groupChatId', ctx.chat.id);
+    const existing = await getGroup(ctx.chat.id);
+    await setGroup(ctx.chat.id, { title: ctx.chat.title ?? '', linkedAt: existing?.linkedAt ?? new Date().toISOString() });
     onGroupChange?.();
     return ctx.reply(
       `Salutare tuturor! 👋 M-am instalat aici ca să nu uităm nicio zi de naștere.\n\n` +
@@ -95,12 +98,34 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpD
     }
   });
 
-  // When a group is upgraded to a supergroup its id changes; follow it.
-  bot.on('message:migrate_to_chat_id', async (ctx) => {
-    if (ctx.chat.id === (await getSetting('groupChatId'))) {
-      await setSetting('groupChatId', ctx.message.migrate_to_chat_id);
+  // Stop greeting and showing birthdays in this group.
+  bot.command('unsetgroup', async (ctx) => {
+    if (!isGroup(ctx)) return ctx.reply('Comanda asta merge într-un grup.');
+    if (!(await isGroupAdmin(ctx))) return deleteQuietly(ctx);
+    const removed = await deleteGroup(ctx.chat.id);
+    onGroupChange?.();
+    return ctx.reply(removed
+      ? 'Am înțeles. 👋 Nu mai trimit urări aici, iar zilele de naștere nu mai sunt arătate acestui grup. Poți reveni oricând cu /setgroup.'
+      : 'Grupul acesta nu era legat. Folosește /setgroup ca să încep. 🙂');
+  });
+
+  // Bot removed from a group (or the group deleted): forget it.
+  bot.on('my_chat_member', async (ctx) => {
+    const status = ctx.myChatMember.new_chat_member.status;
+    if ((status === 'left' || status === 'kicked') && (await deleteGroup(ctx.chat.id))) {
+      console.log(`Removed from group ${ctx.chat.id}; unlinked it`);
       onGroupChange?.();
     }
+  });
+
+  // Keep the stored title current, for the app's list headings.
+  bot.on('message:new_chat_title', async (ctx) => {
+    if (await getGroup(ctx.chat.id)) await setGroup(ctx.chat.id, { title: ctx.message.new_chat_title });
+  });
+
+  // When a group is upgraded to a supergroup its id changes; follow it.
+  bot.on('message:migrate_to_chat_id', async (ctx) => {
+    if (await moveGroup(ctx.chat.id, ctx.message.migrate_to_chat_id)) onGroupChange?.();
   });
 
   bot.catch((err) => console.error('Bot error:', err.error));
@@ -125,6 +150,7 @@ export async function startBot(bot, webAppUrl) {
       { command: 'start', description: 'Postează butonul pentru adăugarea zilei de naștere' },
       { command: 'help', description: 'Cum funcționează botul' },
       { command: 'setgroup', description: 'Trimite urările de ziua de naștere în acest grup' },
+      { command: 'unsetgroup', description: 'Oprește urările și lista în acest grup' },
     ],
     { scope: { type: 'all_chat_administrators' } }
   );

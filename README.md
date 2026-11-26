@@ -2,13 +2,17 @@
 
 Members of the church Telegram group save their birth date in a Mini App. Every morning at 08:00 (Romania time) the bot posts "La mulți ani" in the group for whoever has a birthday that day. Members also see a list of upcoming birthdays (day and month only, never the year).
 
-## Linking the church group (once)
+## Linking groups
 
-1. In Telegram, add the bot to the church group (group info → Add members → search the bot).
-2. A group admin types `/setgroup` in the group. The bot confirms and posts a button members can tap to add their birth date.
-3. Only people in that group can open the app's data or get greeted. Someone who leaves the group stops being greeted and disappears from the list.
+The bot can serve several groups at once, and each one is separate.
 
-The data lives in `data/users.json`. Back it up now and then. To remove a member's entry, delete it there while the server is stopped.
+1. Add the bot to a group and make it an **admin** with only "Delete messages". Admin rights are needed so Telegram reliably confirms who is a member.
+2. A group admin types `/setgroup` in the group. The bot posts a button members can tap to add their birth date.
+3. `/unsetgroup` (admins only) stops the bot in that group. Removing the bot from a group does the same automatically.
+
+**Privacy between groups:** a person's birthday is shown only in groups they are a member of, and greeted only there. Someone in two groups sees two separate lists; nobody ever sees birthdays from a group they are not in. Strangers who find the bot see nothing.
+
+The data lives in `data/users.json` (`users` and `groups`). Back it up now and then. To remove a member's entry, delete it there while the server is stopped. Older files with a single linked group are converted automatically on start.
 
 ## Original starter notes
 

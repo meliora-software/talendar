@@ -153,3 +153,47 @@ test('/help from an anonymous admin gets the general text', async () => {
     mock.timers.reset();
   }
 });
+
+test('/setgroup by an admin links that group without unlinking others; /unsetgroup unlinks it', async () => {
+  const { listGroups, setGroup } = await import('../src/store.js');
+  await setGroup('-777', { title: 'Biserica' });
+  const { bot } = fakeBot();
+  await bot.handleUpdate(command(ADMIN, '/setgroup'));
+  let ids = (await listGroups()).map((g) => g.id).sort();
+  assert.deepEqual(ids, ['-100500', '-777']);
+  assert.equal((await listGroups()).find((g) => g.id === '-100500').title, 'Biserica');
+
+  await bot.handleUpdate(command(ADMIN, '/unsetgroup'));
+  ids = (await listGroups()).map((g) => g.id);
+  assert.deepEqual(ids, ['-777']);
+});
+
+test('member /unsetgroup is ignored', async () => {
+  const { listGroups, setGroup } = await import('../src/store.js');
+  await setGroup(String(GROUP.id), { title: 'Biserica' });
+  const { bot, calls } = fakeBot();
+  await bot.handleUpdate(command(MEMBER, '/unsetgroup'));
+  assert.ok((await listGroups()).some((g) => g.id === String(GROUP.id)));
+  assert.equal(sent(calls).length, 0);
+});
+
+test('removing the bot from a group forgets that group', async () => {
+  const { listGroups, setGroup } = await import('../src/store.js');
+  await setGroup(String(GROUP.id), { title: 'Biserica' });
+  const { bot } = fakeBot();
+  await bot.handleUpdate({
+    update_id: updateId++,
+    my_chat_member: {
+      chat: GROUP, from: ADMIN, date: 0,
+      old_chat_member: { status: 'member', user: bot.botInfo },
+      new_chat_member: { status: 'kicked', user: bot.botInfo, until_date: 0 },
+    },
+  });
+  assert.ok(!(await listGroups()).some((g) => g.id === String(GROUP.id)));
+});
+
+test('group buttons carry the group id so the app can show that group first', async () => {
+  const { bot, calls } = fakeBot();
+  await bot.handleUpdate(command(ADMIN, '/start'));
+  assert.match(JSON.stringify(sent(calls)[0].payload.reply_markup), /startapp=g-100500/);
+});

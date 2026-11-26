@@ -111,20 +111,33 @@ function whenText(days) {
   return `în ${plural(days, 'zi', 'zile')}`;
 }
 
+function personRow(p) {
+  const li = document.createElement('li');
+  if (p.daysUntil === 0) li.className = 'today';
+  li.innerHTML = '<span class="who"><span class="name"></span><span class="date"></span></span><span class="when"></span>';
+  li.querySelector('.name').textContent = p.isMe ? `${p.name} (tu)` : p.name;
+  li.querySelector('.date').textContent = `${p.day} ${MONTHS[p.month - 1]}`;
+  li.querySelector('.when').textContent = whenText(p.daysUntil);
+  return li;
+}
+
 async function loadUpcoming() {
   try {
-    const { list } = await api('/api/birthdays');
-    const ul = $('upcoming-list');
-    ul.replaceChildren(...list.map((p) => {
-      const li = document.createElement('li');
-      if (p.daysUntil === 0) li.className = 'today';
-      li.innerHTML = '<span class="who"><span class="name"></span><span class="date"></span></span><span class="when"></span>';
-      li.querySelector('.name').textContent = p.isMe ? `${p.name} (tu)` : p.name;
-      li.querySelector('.date').textContent = `${p.day} ${MONTHS[p.month - 1]}`;
-      li.querySelector('.when').textContent = whenText(p.daysUntil);
-      return li;
-    }));
-    if (!list.length) ul.innerHTML = '<li class="empty">Deocamdată ești doar tu aici! 🎉 Ceilalți vor apărea pe măsură ce își adaugă ziua.</li>';
+    const { groups } = await api('/api/birthdays');
+    const cards = groups.map((g) => {
+      const card = document.createElement('section');
+      card.className = 'card';
+      const h2 = document.createElement('h2');
+      // With several groups, name each one; with one, the plain heading is enough.
+      h2.textContent = groups.length > 1 ? `Zilele de naștere · ${g.title}` : 'Zilele de naștere care urmează';
+      const ul = document.createElement('ul');
+      ul.className = 'people';
+      if (g.list.length) ul.replaceChildren(...g.list.map(personRow));
+      else ul.innerHTML = '<li class="empty">Deocamdată ești doar tu aici! 🎉 Ceilalți vor apărea pe măsură ce își adaugă ziua.</li>';
+      card.append(h2, ul);
+      return card;
+    });
+    $('upcoming').replaceChildren(...cards);
     $('upcoming').hidden = false;
   } catch (err) {
     if (err.blocked) showBlocked(err.blocked);

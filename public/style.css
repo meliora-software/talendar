@@ -135,3 +135,5 @@ pre { font-size: 11px; overflow-x: auto; white-space: pre-wrap; word-break: brea
 .people .today .when { color: var(--link); font-weight: 600; }
 .people .empty { color: var(--hint); justify-content: center; }
 #blocked { text-align: center; padding: 28px 20px; }
+
+.stack { display: grid; gap: 12px; }

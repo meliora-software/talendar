@@ -4,7 +4,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateInitData } from './initData.js';
 import { createBot, startBot } from './bot.js';
-import { getUser, setUser, listUsers, getSetting } from './store.js';
+import { getUser, setUser, listUsers, listGroups, setGroup } from './store.js';
 import { parseBirthDate } from './birthDate.js';
 import { createMembership } from './membership.js';
 import { startScheduler } from './scheduler.js';
@@ -24,9 +24,28 @@ if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(GREETING_TIME)) {
 }
 
 const NO_BOT = process.env.NO_BOT === '1';
-const bot = createBot(BOT_TOKEN, { webAppUrl: WEBAPP_URL, greetingTime: GREETING_TIME, onGroupChange: () => membership.clear() });
+const bot = createBot(BOT_TOKEN, { webAppUrl: WEBAPP_URL, greetingTime: GREETING_TIME, onGroupChange: () => membership.clear(), apiRoot: process.env.TELEGRAM_API_ROOT });
 // DEV_SKIP_MEMBERSHIP=1 lets you test the API locally without a real group. Never set it in production.
-const membership = createMembership(bot.api, { skip: process.env.DEV_SKIP_MEMBERSHIP === '1' });
+const DEV_SKIP = process.env.DEV_SKIP_MEMBERSHIP === '1';
+const membership = createMembership(bot.api, { skip: DEV_SKIP });
+
+/** Groups the user may see. In dev mode without groups, a pretend group holds everyone. */
+async function visibleGroups(userId) {
+  if (DEV_SKIP && !(await listGroups()).length) return [{ id: 'dev', title: 'Grup de test' }];
+  return membership.groupsOf(userId);
+}
+
+/** Fill in a group's title the first time it's needed (older links didn't store it). */
+async function groupTitle(g) {
+  if (g.title || g.id === 'dev') return g.title;
+  try {
+    const chat = await bot.api.getChat(Number(g.id));
+    await setGroup(g.id, { title: chat.title ?? '' });
+    return chat.title ?? '';
+  } catch {
+    return '';
+  }
+}
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const MIME = {
@@ -72,13 +91,24 @@ const routes = {
     json(res, 200, { birthDate: saved?.birthDate ?? null });
   },
 
-  // Upcoming birthdays of group members (day and month only).
+  // Upcoming birthdays, one list per group the user is in (day and month only).
+  // A person appears only in groups they are a member of, so nothing leaks between groups.
   'GET /api/birthdays': async (req, res, auth) => {
     const today = zonedNow(TIMEZONE);
-    const members = [];
-    for (const u of await listUsers()) if (u.birthDate && (await membership.isMember(u.id))) members.push(u);
-    const list = upcoming(members, today).map(({ id, ...rest }) => ({ ...rest, isMe: id === String(auth.data.user.id) }));
-    json(res, 200, { list });
+    const me = String(auth.data.user.id);
+    const withDates = (await listUsers()).filter((u) => u.birthDate);
+    // Opened from a group's button: show that group first.
+    const fromGroup = /^g(-?\d+)$/.exec(auth.data.start_param ?? '')?.[1];
+    const groups = [...auth.groups].sort((a, b) => (b.id === fromGroup) - (a.id === fromGroup));
+
+    const result = [];
+    for (const g of groups) {
+      const members = [];
+      for (const u of withDates) if (await membership.isMember(g.id, u.id)) members.push(u);
+      const list = upcoming(members, today).map(({ id, ...rest }) => ({ ...rest, isMe: id === me }));
+      result.push({ title: (await groupTitle(g)) || 'Grupul', list });
+    }
+    json(res, 200, { groups: result });
   },
 
   // Save the current user's birth date.
@@ -127,10 +157,9 @@ const server = createServer(async (req, res) => {
       if (path !== '/api/me') {
         const user = auth.data.user;
         if (!user?.id) return json(res, 400, { error: 'utilizatorul Telegram lipsește' });
-        if (!(await getSetting('groupChatId')) && process.env.DEV_SKIP_MEMBERSHIP !== '1') {
-          return json(res, 403, { error: 'no_group' });
-        }
-        if (!(await membership.isMember(user.id))) return json(res, 403, { error: 'not_member' });
+        if (!DEV_SKIP && !(await listGroups()).length) return json(res, 403, { error: 'no_group' });
+        auth.groups = await visibleGroups(user.id);
+        if (!auth.groups.length) return json(res, 403, { error: 'not_member' });
         await rememberName(user);
       }
       return await handler(req, res, auth);

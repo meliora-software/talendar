@@ -5,16 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const file = join(mkdtempSync(join(tmpdir(), 'talendar-')), 'users.json');
-writeFileSync(file, JSON.stringify({ users: {}, settings: { groupChatId: -100500 } }));
+writeFileSync(file, JSON.stringify({ users: {}, groups: { '-100500': { title: 'A' }, '-100600': { title: 'B' } } }));
 process.env.DATA_FILE = file;
 const { createMembership } = await import('../src/membership.js');
 
 const quiet = { warn: () => {} };
+const G = '-100500';
 const apiReturning = (answers) => ({
   calls: 0,
-  async getChatMember(_chat, userId) {
+  async getChatMember(chat, userId) {
     this.calls++;
-    const a = answers[userId];
+    const a = answers[`${chat}:${userId}`] ?? answers[userId];
     if (a instanceof Error) throw a;
     return a;
   },
@@ -31,16 +32,18 @@ test('members, admins and restricted members are allowed; others refused', async
   });
   const m = createMembership(api, { log: quiet });
   assert.deepEqual(
-    await Promise.all([1, 2, 3, 4, 5, 6].map((id) => m.isMember(id))),
+    await Promise.all([1, 2, 3, 4, 5, 6].map((id) => m.isMember(G, id))),
     [true, true, true, false, false, false]
   );
 });
 
-test('refusals are logged with the reason', async () => {
+test('groupsOf returns only the linked groups the user is in, and warns when none', async () => {
   const warnings = [];
-  const m = createMembership(apiReturning({ 7: { status: 'left' } }), { log: { warn: (s) => warnings.push(s) } });
-  await m.isMember(7);
-  assert.match(warnings[0], /Refused user 7 .*status=left.*make the bot an admin/);
+  const api = apiReturning({ '-100500:20': { status: 'member' }, '-100600:20': { status: 'left' }, 21: { status: 'left' } });
+  const m = createMembership(api, { log: { warn: (s) => warnings.push(s) } });
+  assert.deepEqual((await m.groupsOf(20)).map((g) => g.title), ['A']);
+  assert.deepEqual(await m.groupsOf(21), []);
+  assert.match(warnings[0], /User 21 is not a member of any linked group.*make the bot an admin/);
 });
 
 test('a refusal is re-checked after 30 seconds, a member is remembered for 10 minutes', async () => {
@@ -50,17 +53,17 @@ test('a refusal is re-checked after 30 seconds, a member is remembered for 10 mi
     const api = apiReturning(answers);
     const m = createMembership(api, { log: quiet });
 
-    assert.equal(await m.isMember(8), false);
+    assert.equal(await m.isMember(G, 8), false);
     answers[8] = { status: 'member' }; // e.g. bot was made admin, or person joined
     mock.timers.tick(10_000);
-    assert.equal(await m.isMember(8), false, 'still cached after 10 s');
+    assert.equal(await m.isMember(G, 8), false, 'still cached after 10 s');
     mock.timers.tick(25_000);
-    assert.equal(await m.isMember(8), true, 'fixed after 35 s');
+    assert.equal(await m.isMember(G, 8), true, 'fixed after 35 s');
 
-    await m.isMember(9);
+    await m.isMember(G, 9);
     const before = api.calls;
     mock.timers.tick(5 * 60_000);
-    await m.isMember(9);
+    await m.isMember(G, 9);
     assert.equal(api.calls, before, 'member answer reused within 10 minutes');
   } finally {
     mock.timers.reset();
