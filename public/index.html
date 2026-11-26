@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Talendar</title>
+  <!-- Must load before your own scripts -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main>
+    <p id="loading" class="hint center">Se încarcă…</p>
+
+    <!-- Step 1: ask -->
+    <section id="ask" class="card" hidden>
+      <div class="emoji">🎂</div>
+      <h1 id="ask-title">Când te-ai născut?</h1>
+      <p class="hint">Spune-ne când e ziua ta, ca să te putem sărbători împreună! 🎉</p>
+      <form id="form">
+        <fieldset class="pickers">
+          <legend class="sr-only">Data nașterii</legend>
+          <label>
+            <span>Ziua</span>
+            <select id="day" required><option value="">Zi</option></select>
+          </label>
+          <label>
+            <span>Luna</span>
+            <select id="month" required><option value="">Lună</option></select>
+          </label>
+          <label>
+            <span>Anul</span>
+            <select id="year" required><option value="">An</option></select>
+          </label>
+        </fieldset>
+        <p id="error" class="error" role="alert"></p>
+        <!-- Shown only outside Telegram; inside Telegram the native MainButton is used -->
+        <button id="save" type="submit" hidden>Salvează</button>
+      </form>
+    </section>
+
+    <!-- Step 2: result -->
+    <section id="done" class="card" hidden>
+      <div class="emoji" id="done-emoji">🎉</div>
+      <h1 id="countdown"></h1>
+      <p id="age" class="big"></p>
+      <p id="born" class="hint"></p>
+      <button id="change" class="secondary" type="button">Schimbă data nașterii</button>
+    </section>
+
+    <!-- Upcoming birthdays of the group -->
+    <section id="upcoming" class="card" hidden>
+      <h2>Zilele de naștere care urmează</h2>
+      <ul id="upcoming-list" class="people"></ul>
+    </section>
+
+    <!-- Blocked: group not linked, or not a member -->
+    <section id="blocked" class="card" hidden>
+      <div class="emoji">⛪</div>
+      <h1 id="blocked-title"></h1>
+      <p id="blocked-text" class="hint"></p>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
