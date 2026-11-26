@@ -3,6 +3,23 @@ import { getSetting, setSetting } from './store.js';
 
 const isGroup = (ctx) => ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
 
+/** True for the group's owner and admins, including admins posting anonymously as the group. */
+export async function isGroupAdmin(ctx) {
+  if (ctx.message?.sender_chat?.id === ctx.chat.id) return true; // anonymous admin
+  if (!ctx.from) return false;
+  try {
+    const member = await ctx.getChatMember(ctx.from.id);
+    return member.status === 'creator' || member.status === 'administrator';
+  } catch {
+    return false;
+  }
+}
+
+/** Remove a member's command from the group. Works only if the bot may delete messages. */
+async function deleteQuietly(ctx) {
+  try { await ctx.deleteMessage(); } catch { /* bot is not an admin with delete rights: ignore */ }
+}
+
 export function createBot(token, { webAppUrl, greetingTime, onGroupChange }) {
   const bot = new Bot(token);
   // Opens the bot's Main Mini App right on top of the current chat (the group), without
@@ -11,6 +28,8 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange }) {
 
   bot.command('start', async (ctx) => {
     if (isGroup(ctx)) {
+      // Only admins may make the bot post the button in the group; others are ignored.
+      if (!(await isGroupAdmin(ctx))) return deleteQuietly(ctx);
       return ctx.reply('Hai să nu uităm nicio zi de naștere! 🎂 Apasă butonul și adaugă-ți ziua. Aplicația se deschide chiar aici.', {
         reply_markup: new InlineKeyboard().url('🎂 Adaugă data nașterii', appLink(ctx)),
       });
@@ -25,10 +44,7 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange }) {
     if (!isGroup(ctx)) {
       return ctx.reply('Comanda asta merge în grupul bisericii. 🙂 Adaugă-mă în grup și scrie /setgroup acolo.');
     }
-    const member = await ctx.getChatMember(ctx.from.id);
-    if (!['creator', 'administrator'].includes(member.status)) {
-      return ctx.reply('Doar administratorii grupului pot face asta. 🙂');
-    }
+    if (!(await isGroupAdmin(ctx))) return deleteQuietly(ctx);
     await setSetting('groupChatId', ctx.chat.id);
     onGroupChange?.();
     return ctx.reply(
@@ -42,7 +58,7 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange }) {
   bot.command('help', (ctx) =>
     ctx.reply(
       'Sunt aici ca să nu uităm nicio zi de naștere! 🎂\n\n' +
-        '• Scrie /start și spune-mi când e ziua ta.\n' +
+        '• Apasă butonul „Adaugă data nașterii” din grup sau scrie-mi /start în privat și spune-mi când e ziua ta.\n' +
         `• În ziua ta, la ${greetingTime}, îți trimit o urare în grupul bisericii, ca să te sărbătorim cu toții.\n` +
         '• Administratorii mă leagă de grup scriind /setgroup în grup.'
     )
@@ -68,9 +84,15 @@ export async function startBot(bot, webAppUrl) {
     { command: 'start', description: 'Deschide aplicația' },
     { command: 'help', description: 'Cum funcționează botul' },
   ]);
+  // In groups, regular members only see /help in the "/" menu; admins also see /start and /setgroup.
+  await bot.api.setMyCommands(
+    [{ command: 'help', description: 'Cum funcționează botul' }],
+    { scope: { type: 'all_group_chats' } }
+  );
   await bot.api.setMyCommands(
     [
-      { command: 'start', description: 'Link pentru adăugarea datei de naștere' },
+      { command: 'start', description: 'Postează butonul pentru adăugarea zilei de naștere' },
+      { command: 'help', description: 'Cum funcționează botul' },
       { command: 'setgroup', description: 'Trimite urările de ziua de naștere în acest grup' },
     ],
     { scope: { type: 'all_chat_administrators' } }
