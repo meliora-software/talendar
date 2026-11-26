@@ -88,11 +88,11 @@ test('member /start still ignored when the bot cannot delete messages', async ()
   assert.equal(sent(calls).length, 0);
 });
 
-test('/help in the group: member text, app button, both messages deleted after 1 minute', async () => {
+test('/calendar in the group: member text, app button, both messages deleted after 1 minute', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { bot, calls } = fakeBot();
-    const update = command(MEMBER, '/help');
+    const update = command(MEMBER, '/calendar');
     await bot.handleUpdate(update);
 
     const reply = sent(calls)[0].payload;
@@ -111,11 +111,11 @@ test('/help in the group: member text, app button, both messages deleted after 1
   }
 });
 
-test('/help in a private chat: opens the app directly and is never deleted', async () => {
+test('/calendar in a private chat: opens the app directly and is never deleted', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { bot, calls } = fakeBot();
-    await bot.handleUpdate(command(MEMBER, '/help', { id: MEMBER.id, type: 'private', first_name: 'Membru' }));
+    await bot.handleUpdate(command(MEMBER, '/calendar', { id: MEMBER.id, type: 'private', first_name: 'Membru' }));
     assert.match(JSON.stringify(sent(calls)[0].payload.reply_markup), /web_app/);
     mock.timers.tick(120_000);
     await new Promise((r) => setImmediate(r));
@@ -125,13 +125,13 @@ test('/help in a private chat: opens the app directly and is never deleted', asy
   }
 });
 
-test('/help for a member who already saved a date: shows day and month, no year, "see birthdays" button', async () => {
+test('/calendar for a member who already saved a date: shows day and month, no year, "see birthdays" button', async () => {
   const { setUser } = await import('../src/store.js');
   await setUser(MEMBER.id, { firstName: 'Membru', birthDate: '1990-03-12' });
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { bot, calls } = fakeBot();
-    await bot.handleUpdate(command(MEMBER, '/help'));
+    await bot.handleUpdate(command(MEMBER, '/calendar'));
     const reply = sent(calls)[0].payload;
     assert.match(reply.text, /Ți-am notat ziua: 12 martie 🎂/);
     assert.doesNotMatch(reply.text, /1990/);
@@ -142,12 +142,12 @@ test('/help for a member who already saved a date: shows day and month, no year,
   }
 });
 
-test('/help from an anonymous admin gets the general text', async () => {
+test('/calendar from an anonymous admin gets the general text', async () => {
   const { bot, calls } = fakeBot();
   const anon = { id: 1087968824, is_bot: true, first_name: 'Group', username: 'GroupAnonymousBot' };
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    await bot.handleUpdate(command(anon, '/help', GROUP, { sender_chat: GROUP }));
+    await bot.handleUpdate(command(anon, '/calendar', GROUP, { sender_chat: GROUP }));
     assert.match(sent(calls)[0].payload.text, /spune-mi când e ziua ta/);
   } finally {
     mock.timers.reset();
@@ -196,4 +196,41 @@ test('group buttons carry the group id so the app can show that group first', as
   const { bot, calls } = fakeBot();
   await bot.handleUpdate(command(ADMIN, '/start'));
   assert.match(JSON.stringify(sent(calls)[0].payload.reply_markup), /startapp=g-100500/);
+});
+
+test('/calendar replies with the app button, and is cleaned up in the group', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { bot, calls } = fakeBot();
+    await bot.handleUpdate(command(MEMBER, '/calendar'));
+    const reply = sent(calls)[0].payload;
+    assert.match(reply.text, /nicio zi de naștere|Ți-am notat ziua/);
+    assert.match(JSON.stringify(reply.reply_markup), /startapp=g-100500/);
+    mock.timers.tick(60_000);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(deleted(calls).length, 2);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('/calendar@BotName (as Telegram sends it from the menu in groups) works too', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { bot, calls } = fakeBot();
+    await bot.handleUpdate(command(MEMBER, '/calendar@TalendarBot'));
+    assert.equal(sent(calls).length, 1);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('/help gets no reply; in the group it is deleted, in private it is left alone', async () => {
+  const { bot, calls } = fakeBot();
+  await bot.handleUpdate(command(MEMBER, '/help'));
+  assert.equal(sent(calls).length, 0);
+  assert.equal(deleted(calls).length, 1);
+  await bot.handleUpdate(command(MEMBER, '/help', { id: MEMBER.id, type: 'private', first_name: 'Membru' }));
+  assert.equal(sent(calls).length, 0);
+  assert.equal(deleted(calls).length, 1);
 });

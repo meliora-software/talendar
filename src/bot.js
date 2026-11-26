@@ -61,7 +61,13 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpD
 
   // Help for regular members, with a button that opens the app.
   // In the group, both the command and the reply disappear after a minute to keep the chat tidy.
+  // There is no /help: in groups, quietly remove it so it doesn't clutter the chat.
   bot.command('help', async (ctx) => {
+    if (isGroup(ctx)) await deleteQuietly(ctx);
+  });
+
+  // /calendar: what members use to see their date and open the app.
+  bot.command('calendar', async (ctx) => {
     const inGroup = isGroup(ctx);
     // Anonymous admins post as the group, so there is no person to look up.
     const anonymous = ctx.message?.sender_chat?.id === ctx.chat.id;
@@ -71,14 +77,14 @@ export function createBot(token, { webAppUrl, greetingTime, onGroupChange, helpD
     if (saved?.birthDate) {
       text =
         `Ți-am notat ziua: ${dayMonthRo(saved.birthDate)} 🎂\n\n` +
-        `• De ziua ta, la ${greetingTime}, îți trimit o urare pe grup, ca să te sărbătorim cu toții. 🎉\n` +
+        `• De ziua ta îți trimit o urare pe grup, ca să te sărbătorim cu toții. 🎉\n` +
         '• Apasă butonul de mai jos ca să vezi zilele de naștere din grup sau ca să-ți schimbi data.';
       label = '📅 Vezi zilele de naștere';
     } else {
       text =
         'Sunt aici ca să nu uităm nicio zi de naștere! 🎂\n\n' +
         '• Apasă butonul de mai jos și spune-mi când e ziua ta. Durează doar câteva secunde.\n' +
-        `• De ziua ta, la ${greetingTime}, îți trimit o urare pe grup, ca să te sărbătorim cu toții. 🎉`;
+        `• De ziua ta îți trimit o urare pe grup, ca să te sărbătorim cu toții. 🎉`;
       label = '🎂 Adaugă data nașterii';
     }
     const button = inGroup
@@ -138,17 +144,17 @@ export async function startBot(bot, webAppUrl) {
   });
   await bot.api.setMyCommands([
     { command: 'start', description: 'Deschide aplicația' },
-    { command: 'help', description: 'Cum funcționează botul' },
+    { command: 'calendar', description: 'Zilele de naștere din grup' },
   ]);
-  // In groups, regular members only see /help in the "/" menu; admins also see /start and /setgroup.
+  // In groups, regular members only see /calendar in the "/" menu; admins also see /start and /setgroup.
   await bot.api.setMyCommands(
-    [{ command: 'help', description: 'Cum funcționează botul' }],
+    [{ command: 'calendar', description: 'Zilele de naștere din grup' }],
     { scope: { type: 'all_group_chats' } }
   );
   await bot.api.setMyCommands(
     [
       { command: 'start', description: 'Postează butonul pentru adăugarea zilei de naștere' },
-      { command: 'help', description: 'Cum funcționează botul' },
+      { command: 'calendar', description: 'Zilele de naștere din grup' },
       { command: 'setgroup', description: 'Trimite urările de ziua de naștere în acest grup' },
       { command: 'unsetgroup', description: 'Oprește urările și lista în acest grup' },
     ],
