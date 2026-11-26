@@ -39,6 +39,15 @@ export function daysUntil(birthIso, today) {
   return Math.round((next - t) / DAY_MS);
 }
 
+const MONTHS_RO = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie',
+  'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
+
+/** "12 martie" — day and month only, never the year (keeps ages private). */
+export function dayMonthRo(birthIso) {
+  const [, m, d] = birthIso.split('-').map(Number);
+  return `${d} ${MONTHS_RO[m - 1]}`;
+}
+
 export function displayName(u) {
   return [u.firstName, u.lastName].filter(Boolean).join(' ') || (u.username ? `@${u.username}` : 'Membru');
 }

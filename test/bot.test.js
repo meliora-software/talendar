@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,9 @@ function fakeBot() {
     calls.push({ method, payload });
     if (method === 'getChatMember') {
       return { ok: true, result: { status: payload.user_id === ADMIN.id ? 'administrator' : 'member', user: {} } };
+    }
+    if (method === 'sendMessage') {
+      return { ok: true, result: { message_id: 1000 + calls.length, date: 0, chat: { id: payload.chat_id, type: 'supergroup' } } };
     }
     return { ok: true, result: true };
   });
@@ -83,4 +86,70 @@ test('member /start still ignored when the bot cannot delete messages', async ()
   );
   await bot.handleUpdate(command(MEMBER, '/start'));
   assert.equal(sent(calls).length, 0);
+});
+
+test('/help in the group: member text, app button, both messages deleted after 1 minute', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { bot, calls } = fakeBot();
+    const update = command(MEMBER, '/help');
+    await bot.handleUpdate(update);
+
+    const reply = sent(calls)[0].payload;
+    assert.match(reply.text, /Apasă butonul de mai jos/);
+    assert.doesNotMatch(reply.text, /setgroup|Administrator/i);
+    assert.match(JSON.stringify(reply.reply_markup), /startapp/);
+
+    mock.timers.tick(59_000);
+    assert.equal(deleted(calls).length, 0, 'nothing deleted before a minute');
+    mock.timers.tick(1_000);
+    await new Promise((r) => setImmediate(r));
+    const ids = deleted(calls).map((c) => c.payload.message_id).sort();
+    assert.deepEqual(ids, [update.message.message_id, 1001 + calls.findIndex((c) => c.method === 'sendMessage')].sort());
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('/help in a private chat: opens the app directly and is never deleted', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { bot, calls } = fakeBot();
+    await bot.handleUpdate(command(MEMBER, '/help', { id: MEMBER.id, type: 'private', first_name: 'Membru' }));
+    assert.match(JSON.stringify(sent(calls)[0].payload.reply_markup), /web_app/);
+    mock.timers.tick(120_000);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(deleted(calls).length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('/help for a member who already saved a date: shows day and month, no year, "see birthdays" button', async () => {
+  const { setUser } = await import('../src/store.js');
+  await setUser(MEMBER.id, { firstName: 'Membru', birthDate: '1990-03-12' });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { bot, calls } = fakeBot();
+    await bot.handleUpdate(command(MEMBER, '/help'));
+    const reply = sent(calls)[0].payload;
+    assert.match(reply.text, /Ți-am notat ziua: 12 martie 🎂/);
+    assert.doesNotMatch(reply.text, /1990/);
+    assert.match(JSON.stringify(reply.reply_markup), /Vezi zilele de naștere.*startapp/);
+  } finally {
+    mock.timers.reset();
+    await setUser(MEMBER.id, { birthDate: null });
+  }
+});
+
+test('/help from an anonymous admin gets the general text', async () => {
+  const { bot, calls } = fakeBot();
+  const anon = { id: 1087968824, is_bot: true, first_name: 'Group', username: 'GroupAnonymousBot' };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await bot.handleUpdate(command(anon, '/help', GROUP, { sender_chat: GROUP }));
+    assert.match(sent(calls)[0].payload.text, /spune-mi când e ziua ta/);
+  } finally {
+    mock.timers.reset();
+  }
 });
