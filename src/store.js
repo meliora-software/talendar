@@ -38,7 +38,8 @@ async function load() {
 }
 
 function persist() {
-  writing = writing.then(async () => {
+  // An earlier failed write must not block this one.
+  writing = writing.catch(() => {}).then(async () => {
     await mkdir(dirname(FILE), { recursive: true });
     await writeFile(`${FILE}.tmp`, JSON.stringify(cache, null, 2));
     await rename(`${FILE}.tmp`, FILE);
