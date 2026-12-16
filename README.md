@@ -45,6 +45,19 @@ test/            node:test unit tests for validation
 
 The server sets the bot's menu button to the Mini App on startup. If you also want a direct link (`t.me/yourbot/app`), create it in BotFather with `/newapp`.
 
+## Deploy with Docker (Ugreen NAS)
+
+You need an `https://` address that forwards to port 1001 on the NAS.
+
+1. Copy the project to a folder on the NAS, for example `docker/talendar`. Leave out `node_modules`.
+2. In that folder, set up `.env`: `BOT_TOKEN`, `WEBAPP_URL` (your https address), and optionally `PUID`, `PGID` (run `id` over SSH) and `HOST_PORT`. Do not set `DEV_SKIP_MEMBERSHIP` or `NO_BOT`.
+3. Create the `data` folder. To keep existing birthdays, copy `data/users.json` into it.
+4. Stop any other running copy of the bot. Telegram allows only one per token.
+5. In the Docker app, create a Project from that folder using `compose.yaml` and deploy it. Over SSH: `sudo docker compose up -d --build`.
+6. In @BotFather, set the Main Mini App URL to the same address as `WEBAPP_URL`.
+
+The log should show `Bot @... is running`. To update, copy the new files and run `sudo docker compose up -d --build`.
+
 ## How auth works
 
 The frontend sends `Authorization: tma <Telegram.WebApp.initData>` with each request. The server rebuilds the data-check-string, signs it with `HMAC_SHA256(bot_token, "WebAppData")`, compares it with `hash` in constant time, and rejects data older than `INIT_DATA_MAX_AGE`. Handlers receive the verified `auth.data.user`. Never trust `initDataUnsafe` on the server.

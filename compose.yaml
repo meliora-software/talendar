@@ -1,0 +1,21 @@
+services:
+  talendar:
+    build: .
+    image: talendar
+    container_name: talendar
+    restart: unless-stopped
+    init: true
+    # Must be allowed to write ./data on the NAS. Set PUID/PGID in .env to match `id` there.
+    user: "${PUID:-1000}:${PGID:-10}"
+    env_file: .env
+    environment:
+      PORT: 3000
+    ports:
+      # Point your HTTPS address at this port. Change HOST_PORT in .env if 1001 is taken.
+      - "${HOST_PORT:-1001}:3000"
+    volumes:
+      - ./data:/app/data
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
