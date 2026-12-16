@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -7,6 +7,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY src ./src
 COPY public ./public
+# Files copied to a NAS are often owner-only; the non-root user still has to read them.
+RUN chmod -R a+rX /app
 
 RUN mkdir data && chown node:node data
 USER node
